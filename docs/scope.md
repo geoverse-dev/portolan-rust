@@ -1,0 +1,3 @@
+# Scope
+
+Mirror Python and Java SDK behavior, not their language-specific signatures. Native typed Catalog, Collection, Item, Link, Asset; raw JSON fields preserved; local and optional HTTP transport; graph authoring and explicit managed deletion. Registry client, asset classification, strict metadata validation and full conformance parity are follow-up work. No geospatial processing, asset checksum calculation, publishing or normative validation claims. Rashid remains external. `serde_json` arbitrary_precision is enabled; verify numeric fidelity against fixtures. HTTP transport is optional and synchronous; applications can supply a custom Transport. No implicit filesystem writes in authoring.

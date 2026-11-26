@@ -1,0 +1,20 @@
+[package]
+name = "portolan-rust"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+description = "Native Portolan metadata SDK and storage-independent authoring"
+repository = "https://github.com/geoverse-dev/portolan-rust"
+[lib]
+name = "portolan"
+[features]
+default = []
+http = ["dep:reqwest"]
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+url = "2"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"], optional = true }
+[dev-dependencies]
+tempfile = "3"
