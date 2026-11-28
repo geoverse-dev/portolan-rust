@@ -1,3 +1,4 @@
 /target/
 *.profraw
 /conformance-*.json
+/artifacts/
