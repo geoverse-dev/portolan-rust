@@ -1,3 +1,7 @@
 # Conformance
 
-Reference: https://github.com/geoverse-dev/portolan-conformance at 6eea5c59d9fbe153397aa8d52a3db1a35ee701cb (v0.3.0 code reference). Build `cargo build --features http --bin conformance-adapter`. From the pinned conformance checkout run `portolan-conformance run --profile read --adapter '/absolute/path/target/debug/conformance-adapter' --report read.json` and similarly `--profile write`. Adapter implements initial read operations and basic plan_write; edit request mapping and roundtrip protocol are pending. Do not claim a pass until reports exist. Write v1.1 has W01–W36 and R01–R08. Metadata Validation Profile v1 is separate; use external Rashid until native validation is explicitly scoped. No fixture-specific branching or changing expected results to accommodate SDK defects.
+The test adapter uses Portolan Conformance revision `0f7f1b1c20be80e7705b2fe1a6e32b6ef26379a9`. It delegates to public Rust APIs and contains no fixture answers.
+
+Run `make conformance` to check read, resource resolution, compatibility, metadata validation, and writing. Reports are generated under `artifacts/conformance/`. Git ignores them and CI uploads them as workflow artifacts.
+
+A pass covers only the selected shared fixtures. The validation API does not replace Rashid.
