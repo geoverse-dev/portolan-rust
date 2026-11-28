@@ -1,0 +1,34 @@
+name: Documentation problem
+description: Report an incorrect or unusable SDK example.
+title: "[Docs]: "
+labels: ["documentation"]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page or section
+      placeholder: README URL or documentation path
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Explain what is incorrect, missing, or impossible to follow.
+    validations:
+      required: true
+  - type: textarea
+    id: attempted
+    attributes:
+      label: Command or code attempted
+      render: shell
+    validations:
+      required: false
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Include the released SDK version and the observed output.
+    validations:
+      required: true
+

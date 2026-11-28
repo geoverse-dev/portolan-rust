@@ -1,0 +1,23 @@
+name: Reject external pull requests
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  close:
+    if: github.actor != 'jemacchi'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close unsupported contribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: >-
+          gh pr close "$PR_URL"
+          --comment "This repository accepts bug, interoperability, and documentation reports through Issues. It does not accept external code contributions."
+
