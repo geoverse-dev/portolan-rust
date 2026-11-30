@@ -2,7 +2,9 @@
 set -euo pipefail
 
 cargo package --locked --allow-dirty --no-verify >/dev/null
-readonly PACKAGE_DIR="$(pwd)/target/package/portolan-rust-0.1.0"
+readonly PACKAGE_VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+test -n "$PACKAGE_VERSION"
+readonly PACKAGE_DIR="$(pwd)/target/package/portolan-rust-${PACKAGE_VERSION}"
 readonly CONSUMER_DIR="$(mktemp -d)"
 trap 'rm -rf -- "$CONSUMER_DIR"' EXIT
 

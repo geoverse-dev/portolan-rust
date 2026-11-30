@@ -1,6 +1,6 @@
 # SDK status
 
-Status recorded on 28 November 2026 from branch `feat/rust-sdk-consolidation`.
+Status updated on 29 November 2026 from `main` while preparing `1.0.0-rc.1`.
 
 ## Implemented
 
@@ -29,4 +29,4 @@ Run `make check-all` to repeat all local gates. Reports and package outputs are 
 - Validation covers the shared profile and does not replace Rashid.
 - HTTP is synchronous and optional. Applications can provide another transport.
 - The SDK does not read asset bytes or publish to storage.
-- No crate version, tag, remote release, or publication is prepared by this status record.
+- crates.io publication and the GitHub release remain pending.

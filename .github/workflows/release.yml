@@ -1,0 +1,45 @@
+name: Release candidate
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  verify-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.88.0
+          components: clippy, llvm-tools-preview, rustfmt
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - uses: taiki-e/install-action@cargo-audit
+      - uses: astral-sh/setup-uv@v6
+      - name: Verify tag and package version
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+          test "${GITHUB_REF_NAME}" = "v${version}"
+      - run: make release-check
+      - name: Create checksums
+        run: sha256sum target/package/portolan-rust-*.crate > target/package/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crate-package
+          path: |
+            target/package/portolan-rust-*.crate
+            target/package/SHA256SUMS
+      - name: Create GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "${GITHUB_REF_NAME}"
+          target/package/portolan-rust-*.crate
+          target/package/SHA256SUMS
+          --generate-notes
+          --prerelease

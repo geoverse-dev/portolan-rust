@@ -1,4 +1,4 @@
-.PHONY: build format lint test coverage audit conformance example package consumer check check-all clean
+.PHONY: build format lint test coverage audit conformance example package package-list publish-dry-run consumer check check-all release-check publish-first clean
 
 build:
 	cargo build --locked --all-features
@@ -30,7 +30,13 @@ example:
 	cargo run --locked --example authoring
 
 package:
-	cargo package --locked --allow-dirty
+	cargo package --locked
+
+package-list:
+	cargo package --locked --list
+
+publish-dry-run:
+	cargo publish --locked --dry-run
 
 consumer:
 	bash scripts/consumer-smoke.sh
@@ -38,6 +44,15 @@ consumer:
 check: format lint test coverage audit example package consumer
 
 check-all: check conformance
+
+release-check: check-all package-list publish-dry-run
+
+publish-first: release-check
+	@test "$(CONFIRM_PUBLISH)" = "1" || { echo "Set CONFIRM_PUBLISH=1 after reviewing the packaged crate." >&2; exit 2; }
+	@version=$$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1); \
+		test "$$(git describe --exact-match --tags HEAD)" = "v$$version" || { echo "HEAD must have the exact tag v$$version." >&2; exit 2; }
+	@test -z "$$(git status --porcelain)" || { echo "The worktree must be clean." >&2; exit 2; }
+	cargo publish --locked
 
 clean:
 	cargo clean

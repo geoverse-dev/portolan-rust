@@ -1,11 +1,28 @@
 [package]
 name = "portolan-rust"
-version = "0.1.0"
+version = "1.0.0-rc.1"
 edition = "2021"
 rust-version = "1.88"
 license = "Apache-2.0"
 description = "Native Portolan metadata SDK and storage-independent authoring"
+homepage = "https://github.com/geoverse-dev/portolan-rust"
 repository = "https://github.com/geoverse-dev/portolan-rust"
+documentation = "https://docs.rs/portolan-rust"
+readme = "README.md"
+keywords = ["geospatial", "metadata", "portolan", "stac"]
+categories = ["science::geo"]
+publish = ["crates-io"]
+include = [
+    "src/**",
+    "examples/**",
+    "tests/**",
+    "docs/**",
+    "Cargo.toml",
+    "Cargo.lock",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md",
+]
 [lib]
 name = "portolan"
 [features]
