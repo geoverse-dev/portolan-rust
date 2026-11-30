@@ -5,3 +5,8 @@ Install the toolchain from `rust-toolchain.toml`, plus `cargo-llvm-cov` and `car
 Coverage requires at least 85% of lines and regions in the native library. The adapter binary is excluded because it only maps the shared wire protocol. CI stores generated Conformance reports as artifacts rather than versioning them.
 
 Rust 1.88 is the verified minimum for the locked dependency graph. Never publish without explicit approval.
+
+Run `make release-check` before a release. The first crates.io publication uses
+`make publish-first CONFIRM_PUBLISH=1` from an exact version tag and a clean
+worktree. Future publications use `.github/workflows/publish-crate.yml` after
+the crate owner configures Trusted Publishing on crates.io.
