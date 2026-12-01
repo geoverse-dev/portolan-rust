@@ -97,6 +97,112 @@ pub struct Asset {
     pub resolved_href: Url,
     pub raw: JsonObject,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TraversalMode {
+    Strict,
+    Tolerant,
+}
+
+#[derive(Debug, Clone)]
+pub struct TraversalOptions {
+    pub mode: TraversalMode,
+    pub max_depth: usize,
+    pub max_documents: usize,
+    allowed_schemes: HashSet<String>,
+}
+
+impl TraversalOptions {
+    pub fn strict() -> Self {
+        Self {
+            mode: TraversalMode::Strict,
+            max_depth: usize::MAX,
+            max_documents: usize::MAX,
+            allowed_schemes: HashSet::new(),
+        }
+    }
+
+    pub fn tolerant() -> Self {
+        Self {
+            mode: TraversalMode::Tolerant,
+            max_depth: 256,
+            max_documents: 10_000,
+            allowed_schemes: HashSet::new(),
+        }
+    }
+
+    pub fn with_max_depth(mut self, value: usize) -> Self {
+        self.max_depth = value;
+        self
+    }
+
+    pub fn with_max_documents(mut self, value: usize) -> Self {
+        self.max_documents = value;
+        self
+    }
+
+    pub fn with_allowed_schemes<I, S>(mut self, values: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.allowed_schemes = values.into_iter().map(Into::into).collect();
+        self
+    }
+
+    fn allows(&self, uri: &Url) -> bool {
+        self.allowed_schemes.is_empty() || self.allowed_schemes.contains(uri.scheme())
+    }
+}
+
+impl Default for TraversalOptions {
+    fn default() -> Self {
+        Self::strict()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TraversalDiagnostic {
+    pub code: &'static str,
+    pub reference: String,
+    pub parent_reference: String,
+    pub operation: &'static str,
+    pub message: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct TraversalReport<T> {
+    pub values: Vec<T>,
+    pub diagnostics: Vec<TraversalDiagnostic>,
+    pub complete: bool,
+}
+
+fn safe_reference(uri: &Url) -> String {
+    let mut safe = uri.clone();
+    let _ = safe.set_username("");
+    let _ = safe.set_password(None);
+    safe.set_query(None);
+    safe.set_fragment(None);
+    safe.to_string()
+}
+
+fn diagnostic(code: &'static str, reference: &Url, parent: &Url) -> TraversalDiagnostic {
+    let message = match code {
+        "INVALID_JSON" => "Linked document contains invalid JSON",
+        "NOT_FOUND" => "Linked document was not found",
+        "TRAVERSAL_LIMIT" => "Traversal limit was reached",
+        "UNSUPPORTED_PROTOCOL" => "Linked document uses an unsupported protocol",
+        "UNEXPECTED_DOCUMENT_TYPE" => "Linked child has an unexpected document type",
+        _ => "Linked document could not be read",
+    };
+    TraversalDiagnostic {
+        code,
+        reference: safe_reference(reference),
+        parent_reference: safe_reference(parent),
+        operation: "read_child",
+        message: message.into(),
+    }
+}
 #[derive(Debug, Clone)]
 pub struct StacDocument {
     pub uri: Url,
@@ -202,6 +308,85 @@ impl StacDocument {
     }
     pub fn collections(&self, t: &dyn Transport) -> Result<Vec<Self>> {
         self.walk(t, false)
+    }
+    pub fn collections_with(
+        &self,
+        t: &dyn Transport,
+        options: &TraversalOptions,
+    ) -> Result<TraversalReport<Self>> {
+        if options.mode == TraversalMode::Strict {
+            return Ok(TraversalReport {
+                values: self.collections(t)?,
+                diagnostics: vec![],
+                complete: true,
+            });
+        }
+        let mut seen = HashSet::from([self.uri.clone()]);
+        let mut values = vec![];
+        let mut diagnostics = vec![];
+        self.walk_collections_tolerant(t, options, 0, &mut seen, &mut values, &mut diagnostics)?;
+        Ok(TraversalReport {
+            values,
+            complete: diagnostics.is_empty(),
+            diagnostics,
+        })
+    }
+
+    fn walk_collections_tolerant(
+        &self,
+        t: &dyn Transport,
+        options: &TraversalOptions,
+        depth: usize,
+        seen: &mut HashSet<Url>,
+        values: &mut Vec<Self>,
+        diagnostics: &mut Vec<TraversalDiagnostic>,
+    ) -> Result<()> {
+        for link in self.links()?.into_iter().filter(|link| link.rel == "child") {
+            let target = link.resolved_href;
+            if seen.contains(&target) {
+                continue;
+            }
+            if !options.allows(&target) {
+                diagnostics.push(diagnostic("UNSUPPORTED_PROTOCOL", &target, &self.uri));
+                continue;
+            }
+            if depth >= options.max_depth || seen.len() >= options.max_documents {
+                diagnostics.push(diagnostic("TRAVERSAL_LIMIT", &target, &self.uri));
+                continue;
+            }
+            seen.insert(target.clone());
+            let child = match Self::open(&target, t) {
+                Ok(child) => child,
+                Err(error) => {
+                    let code = match error.code {
+                        "INVALID_JSON" => "INVALID_JSON",
+                        "NOT_FOUND" => "NOT_FOUND",
+                        "UNSUPPORTED_PROTOCOL" => "UNSUPPORTED_PROTOCOL",
+                        _ => "READ_ERROR",
+                    };
+                    diagnostics.push(diagnostic(code, &target, &self.uri));
+                    continue;
+                }
+            };
+            seen.insert(child.uri.clone());
+            match child.document_type() {
+                Some("Collection") => values.push(child),
+                Some("Catalog") => child.walk_collections_tolerant(
+                    t,
+                    options,
+                    depth + 1,
+                    seen,
+                    values,
+                    diagnostics,
+                )?,
+                _ => diagnostics.push(diagnostic(
+                    "UNEXPECTED_DOCUMENT_TYPE",
+                    &child.uri,
+                    &self.uri,
+                )),
+            }
+        }
+        Ok(())
     }
     pub fn items_recursive(&self, t: &dyn Transport) -> Result<Vec<Self>> {
         self.walk(t, true)

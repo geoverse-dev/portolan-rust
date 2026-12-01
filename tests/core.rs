@@ -1,29 +1,44 @@
 use portolan::*;
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use std::{cell::RefCell, collections::HashMap};
 use url::Url;
 
 #[derive(Default)]
 struct MemoryTransport {
-    documents: HashMap<String, Value>,
+    resources: HashMap<String, Result<Vec<u8>>>,
+    reads: RefCell<Vec<String>>,
 }
 
 impl MemoryTransport {
     fn with(mut self, uri: &str, value: Value) -> Self {
-        self.documents.insert(uri.into(), value);
+        self.resources
+            .insert(uri.into(), Ok(serde_json::to_vec(&value).unwrap()));
+        self
+    }
+
+    fn with_bytes(mut self, uri: &str, value: &[u8]) -> Self {
+        self.resources.insert(uri.into(), Ok(value.to_vec()));
+        self
+    }
+
+    fn with_error(mut self, uri: &str, code: &'static str) -> Self {
+        self.resources
+            .insert(uri.into(), Err(Error::new(code, "fixture failure")));
         self
     }
 }
 
 impl Transport for MemoryTransport {
     fn read(&self, uri: &Url) -> Result<Resource> {
-        let value = self
-            .documents
+        self.reads.borrow_mut().push(uri.to_string());
+        let bytes = self
+            .resources
             .get(uri.as_str())
-            .ok_or_else(|| Error::new("NOT_FOUND", "missing"))?;
+            .cloned()
+            .unwrap_or_else(|| Err(Error::new("NOT_FOUND", "missing")))?;
         Ok(Resource {
             uri: uri.clone(),
-            bytes: serde_json::to_vec(value).unwrap(),
+            bytes,
         })
     }
 }
@@ -83,6 +98,138 @@ fn reader_traverses_catalogs_items_assets_and_cycles() {
     assert_eq!(catalog.items_recursive(&transport).unwrap().len(), 0);
     assert!(is_stac_metadata(&json!({"type":"Feature"})));
     assert!(!is_stac_metadata(&json!({"type":"Other"})));
+}
+
+#[test]
+fn tolerant_collection_traversal_keeps_independent_results_and_diagnostics() {
+    let transport = MemoryTransport::default()
+        .with(
+            "https://example.test/catalog.json",
+            json!({"type":"Catalog","id":"root","links":[
+                {"rel":"child","href":"a.json"},
+                {"rel":"child","href":"missing.json?token=secret#fragment"},
+                {"rel":"child","href":"broken.json"},
+                {"rel":"child","href":"c.json"}
+            ]}),
+        )
+        .with(
+            "https://example.test/a.json",
+            json!({"type":"Collection","id":"a","links":[]}),
+        )
+        .with_error(
+            "https://example.test/missing.json?token=secret#fragment",
+            "NOT_FOUND",
+        )
+        .with_bytes("https://example.test/broken.json", b"{")
+        .with(
+            "https://example.test/c.json",
+            json!({"type":"Collection","id":"c","links":[]}),
+        );
+    let catalog = Catalog::open(
+        &Url::parse("https://example.test/catalog.json").unwrap(),
+        &transport,
+    )
+    .unwrap();
+
+    assert_eq!(code(catalog.collections(&transport)), "NOT_FOUND");
+    let report = catalog
+        .collections_with(&transport, &TraversalOptions::tolerant())
+        .unwrap();
+
+    assert_eq!(
+        report
+            .values
+            .iter()
+            .filter_map(StacDocument::id)
+            .collect::<Vec<_>>(),
+        ["a", "c"]
+    );
+    assert!(!report.complete);
+    assert_eq!(
+        report
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.code)
+            .collect::<Vec<_>>(),
+        ["NOT_FOUND", "INVALID_JSON"]
+    );
+    assert_eq!(
+        report.diagnostics[0].reference,
+        "https://example.test/missing.json"
+    );
+    assert!(!format!("{:?}", report.diagnostics).contains("secret"));
+}
+
+#[test]
+fn tolerant_collection_traversal_is_bounded_and_does_not_fetch_forbidden_links() {
+    let transport = MemoryTransport::default()
+        .with(
+            "https://example.test/catalog.json",
+            json!({"type":"Catalog","id":"root","links":[
+                {"rel":"child","href":"nested.json"},
+                {"rel":"child","href":"ftp://example.test/forbidden.json"}
+            ]}),
+        )
+        .with(
+            "https://example.test/nested.json",
+            json!({"type":"Catalog","id":"nested","links":[
+                {"rel":"child","href":"collection.json"}
+            ]}),
+        )
+        .with(
+            "https://example.test/collection.json",
+            json!({"type":"Collection","id":"too-deep","links":[]}),
+        );
+    let catalog = Catalog::open(
+        &Url::parse("https://example.test/catalog.json").unwrap(),
+        &transport,
+    )
+    .unwrap();
+    let options = TraversalOptions::tolerant()
+        .with_max_depth(1)
+        .with_allowed_schemes(["https"]);
+    let report = catalog.collections_with(&transport, &options).unwrap();
+
+    assert!(report.values.is_empty());
+    assert!(!report.complete);
+    assert_eq!(
+        report
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.code)
+            .collect::<Vec<_>>(),
+        ["TRAVERSAL_LIMIT", "UNSUPPORTED_PROTOCOL"]
+    );
+    assert!(!transport
+        .reads
+        .borrow()
+        .iter()
+        .any(|uri| uri.starts_with("ftp:")));
+}
+
+#[test]
+fn tolerant_collection_traversal_handles_cycles_and_empty_catalogs() {
+    let transport = MemoryTransport::default()
+        .with(
+            "https://example.test/catalog.json",
+            json!({"type":"Catalog","id":"root","links":[{"rel":"child","href":"nested.json"}]}),
+        )
+        .with(
+            "https://example.test/nested.json",
+            json!({"type":"Catalog","id":"nested","links":[{"rel":"child","href":"catalog.json"}]}),
+        );
+    let catalog = Catalog::open(
+        &Url::parse("https://example.test/catalog.json").unwrap(),
+        &transport,
+    )
+    .unwrap();
+    let report = catalog
+        .collections_with(&transport, &TraversalOptions::tolerant())
+        .unwrap();
+
+    assert!(report.values.is_empty());
+    assert!(report.diagnostics.is_empty());
+    assert!(report.complete);
 }
 
 #[test]
