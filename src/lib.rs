@@ -1,4 +1,6 @@
 #![forbid(unsafe_code)]
+#[cfg(all(target_arch = "wasm32", feature = "http"))]
+compile_error!("the blocking http feature is not supported on wasm32 targets");
 pub mod authoring;
 pub mod catalog;
 pub mod error;

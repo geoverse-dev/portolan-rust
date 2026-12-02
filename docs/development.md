@@ -6,6 +6,17 @@ Coverage requires at least 85% of lines and regions in the native library. The a
 
 Rust 1.88 is the verified minimum for the locked dependency graph. Never publish without explicit approval.
 
+Install the WASM target before running the full gate:
+
+```sh
+rustup target add --toolchain 1.88.0 wasm32-unknown-unknown
+make wasm
+```
+
+The WASM gate compiles the library with default and disabled default features.
+It also compiles the standalone consumer under `wasm-consumer/`. This is a
+compile-only guarantee. It does not test a browser runtime or browser HTTP.
+
 Run `make release-check` before a release. The first crates.io publication uses
 `make publish-first CONFIRM_PUBLISH=1` from an exact version tag and a clean
 worktree. Future publications use `.github/workflows/publish-crate.yml` after

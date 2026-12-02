@@ -9,3 +9,8 @@ explicit policy. It returns partial values, diagnostics, and a completeness
 flag. Callers can set depth, document, and URI scheme limits. Diagnostics omit
 credentials, query strings, and fragments. The SDK does not retry failed
 requests automatically.
+
+The metadata core supports `wasm32-unknown-unknown` as a compile-verified
+target. Parsing, URI resolution, graph editing, and write planning remain
+portable. `FileTransport`, `open_path`, and the blocking `http` feature are
+native-only. Browser network transport and runtime execution are not claimed.

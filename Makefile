@@ -1,4 +1,4 @@
-.PHONY: build format lint test coverage audit conformance example package package-list publish-dry-run consumer check check-all release-check publish-first clean
+.PHONY: build format lint test wasm coverage audit conformance example package package-list publish-dry-run consumer check check-all release-check publish-first clean
 
 build:
 	cargo build --locked --all-features
@@ -14,6 +14,11 @@ test:
 	cargo test --locked --all-features
 	cargo test --locked --no-default-features
 	cargo test --locked --doc
+
+wasm:
+	cargo check --locked --lib --target wasm32-unknown-unknown --no-default-features
+	cargo check --locked --lib --target wasm32-unknown-unknown
+	cargo check --locked --manifest-path wasm-consumer/Cargo.toml --target wasm32-unknown-unknown
 
 coverage:
 	cargo llvm-cov --locked --all-features --lib --tests \
@@ -41,7 +46,7 @@ publish-dry-run:
 consumer:
 	bash scripts/consumer-smoke.sh
 
-check: format lint test coverage audit example package consumer
+check: format lint test wasm coverage audit example package consumer
 
 check-all: check conformance
 

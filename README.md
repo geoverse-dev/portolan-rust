@@ -33,6 +33,11 @@ The caller owns persistence. Plans contain relative keys and UTF-8 bytes, not st
 branches should continue after a child failure. The returned report includes
 successful collections, structured diagnostics, and a completeness flag.
 
+The metadata core compiles for `wasm32-unknown-unknown`. It supports parsing
+host-supplied bytes, custom synchronous transports, graph editing, and write
+planning. Native filesystem APIs are not exposed on WASM. The blocking `http`
+feature is unsupported on WASM and does not provide browser `fetch()`.
+
 See [scope](docs/scope.md), [traversal](docs/traversal.md), [authoring](docs/authoring.md), [examples](docs/examples.md), [conformance](docs/conformance.md), [development](docs/development.md), and [implementation plan](docs/implementation-plan.md).
 
 Apache-2.0. Rust 1.88 or later. No CLI, Python, Rashid, or Conformance runtime dependency. Use Rashid for complete catalog validation.

@@ -1,5 +1,7 @@
 use crate::{Error, JsonObject, Result, Value};
-use std::{collections::HashSet, path::Path};
+use std::collections::HashSet;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::Path;
 use url::Url;
 #[derive(Debug, Clone)]
 pub struct Resource {
@@ -9,7 +11,9 @@ pub struct Resource {
 pub trait Transport {
     fn read(&self, uri: &Url) -> Result<Resource>;
 }
+#[cfg(not(target_arch = "wasm32"))]
 pub struct FileTransport;
+#[cfg(not(target_arch = "wasm32"))]
 impl Transport for FileTransport {
     fn read(&self, uri: &Url) -> Result<Resource> {
         let path = uri
@@ -31,11 +35,11 @@ impl Transport for FileTransport {
         })
     }
 }
-#[cfg(feature = "http")]
+#[cfg(all(feature = "http", not(target_arch = "wasm32")))]
 pub struct HttpTransport {
     client: reqwest::blocking::Client,
 }
-#[cfg(feature = "http")]
+#[cfg(all(feature = "http", not(target_arch = "wasm32")))]
 impl HttpTransport {
     pub fn new() -> Result<Self> {
         Ok(Self {
@@ -47,7 +51,7 @@ impl HttpTransport {
         })
     }
 }
-#[cfg(feature = "http")]
+#[cfg(all(feature = "http", not(target_arch = "wasm32")))]
 impl Transport for HttpTransport {
     fn read(&self, uri: &Url) -> Result<Resource> {
         if uri.scheme() == "file" {
@@ -216,10 +220,17 @@ pub struct StacDocument {
 impl StacDocument {
     pub fn open(uri: &Url, transport: &dyn Transport) -> Result<Self> {
         let r = transport.read(uri)?;
-        let data: JsonObject = serde_json::from_slice(&r.bytes)
-            .map_err(|e| Error::new("INVALID_JSON", e.to_string()))?;
-        Ok(Self { uri: r.uri, data })
+        Self::from_bytes(&r.uri, &r.bytes)
     }
+    pub fn from_bytes(uri: &Url, bytes: &[u8]) -> Result<Self> {
+        let data: JsonObject =
+            serde_json::from_slice(bytes).map_err(|e| Error::new("INVALID_JSON", e.to_string()))?;
+        Ok(Self {
+            uri: uri.clone(),
+            data,
+        })
+    }
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn open_path(path: &Path) -> Result<Self> {
         let path = if path.is_dir() {
             path.join("catalog.json")
@@ -562,6 +573,7 @@ macro_rules! typed {
             pub fn open(uri: &Url, t: &dyn Transport) -> Result<Self> {
                 Self::try_from(StacDocument::open(uri, t)?)
             }
+            #[cfg(not(target_arch = "wasm32"))]
             pub fn open_path(path: &Path) -> Result<Self> {
                 Self::try_from(StacDocument::open_path(path)?)
             }

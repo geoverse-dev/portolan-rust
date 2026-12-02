@@ -337,6 +337,21 @@ fn reader_maps_invalid_documents_and_paths() {
 }
 
 #[test]
+fn reader_parses_host_supplied_bytes_without_io() {
+    let uri = Url::parse("https://example.test/catalog.json").unwrap();
+    let catalog =
+        StacDocument::from_bytes(&uri, br#"{"type":"Catalog","id":"preloaded","links":[]}"#)
+            .unwrap();
+
+    assert_eq!(catalog.id(), Some("preloaded"));
+    assert_eq!(catalog.uri, uri);
+    assert_eq!(
+        code(StacDocument::from_bytes(&catalog.uri, b"{")),
+        "INVALID_JSON"
+    );
+}
+
+#[test]
 fn typed_readers_check_document_type() {
     let transport = MemoryTransport::default()
         .with("https://x/catalog.json", json!({"type":"Catalog"}))
