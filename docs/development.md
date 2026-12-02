@@ -17,6 +17,10 @@ The WASM gate compiles the library with default and disabled default features.
 It also compiles the standalone consumer under `wasm-consumer/`. This is a
 compile-only guarantee. It does not test a browser runtime or browser HTTP.
 
+Default builds enable `arbitrary-precision`. The no-default-features test and
+WASM build verify that the SDK also compiles with standard `serde_json`
+numbers. Precision fidelity tests run when the feature is enabled.
+
 Run `make release-check` before a release. The first crates.io publication uses
 `make publish-first CONFIRM_PUBLISH=1` from an exact version tag and a clean
 worktree. Future publications use `.github/workflows/publish-crate.yml` after

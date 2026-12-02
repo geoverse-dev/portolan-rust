@@ -250,6 +250,35 @@ fn links(d: &mut JsonObject) -> Result<&mut Vec<Value>> {
     }
     Ok(a)
 }
+fn is_structural_relation(relation: &str) -> bool {
+    matches!(
+        relation,
+        "self" | "root" | "parent" | "collection" | "child" | "item"
+    )
+}
+fn validate_topology(documents: &[ManagedDocument]) -> Result<()> {
+    let parents: BTreeMap<&str, Option<&str>> = documents
+        .iter()
+        .map(|document| (document.key.as_str(), document.parent_key.as_deref()))
+        .collect();
+    if parents.get("catalog.json") != Some(&None) {
+        return Err(err("INVALID_REQUEST", "root must not have a parent"));
+    }
+    for document in documents {
+        let mut current = document.key.as_str();
+        let mut visited = BTreeSet::new();
+        while current != "catalog.json" {
+            if !visited.insert(current) {
+                return Err(err("INVALID_REQUEST", "document parent cycle"));
+            }
+            current = parents
+                .get(current)
+                .and_then(|parent| *parent)
+                .ok_or_else(|| err("INVALID_REQUEST", "document is disconnected from root"))?;
+        }
+    }
+    Ok(())
+}
 fn title(d: &ManagedDocument) -> Option<&str> {
     d.link_title
         .as_deref()
@@ -305,6 +334,22 @@ impl WritePlanner {
         {
             return Err(err("MISSING_REQUIRED_METADATA", "root required"));
         }
+        if graph
+            .documents
+            .iter()
+            .filter_map(|document| document.parent_key.as_ref())
+            .any(|parent| !docs.contains_key(parent))
+        {
+            return Err(err("MISSING_REQUIRED_METADATA", "unknown parent"));
+        }
+        validate_topology(&graph.documents)?;
+        for document in docs.values_mut() {
+            links(document)?.retain(|link| {
+                link.get("rel")
+                    .and_then(Value::as_str)
+                    .is_none_or(|relation| !is_structural_relation(relation))
+            });
+        }
         for d in &graph.documents {
             let typ = d.document.get("type").and_then(Value::as_str).unwrap_or("");
             let mut required = vec!["type", "stac_version", "id"];
@@ -343,14 +388,12 @@ impl WritePlanner {
                 "application/json",
                 None,
             ));
-            if !ls.iter().any(|l| l["rel"] == "root") {
-                ls.push(link(
-                    "root",
-                    &relative(&d.key, "catalog.json"),
-                    "application/json",
-                    None,
-                ));
-            }
+            ls.push(link(
+                "root",
+                &relative(&d.key, "catalog.json"),
+                "application/json",
+                None,
+            ));
             if let Some(p) = &d.parent_key {
                 ls.push(link(
                     "parent",

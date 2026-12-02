@@ -14,3 +14,7 @@ The metadata core supports `wasm32-unknown-unknown` as a compile-verified
 target. Parsing, URI resolution, graph editing, and write planning remain
 portable. `FileTransport`, `open_path`, and the blocking `http` feature are
 native-only. Browser network transport and runtime execution are not claimed.
+
+The default `arbitrary-precision` feature preserves JSON number lexemes across
+reading, editing, and planning. Builds without default features use standard
+`serde_json` number handling and do not claim the same lexical fidelity.

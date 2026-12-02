@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Make arbitrary JSON number precision an explicit default feature.
+- Reject disconnected and cyclic authoring graphs.
+- Replace stale managed structural links while preserving opaque metadata.
+
 ## 1.0.0-rc.1 — 2026-11-29
 
 - Pass the shared read, resource-resolution, compatibility, metadata-validation, and write profiles.

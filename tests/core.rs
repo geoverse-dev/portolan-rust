@@ -647,3 +647,131 @@ fn graph_deserialization_and_error_display_are_stable() {
     let object = Map::new();
     assert_eq!(serialize_document(&object).unwrap(), b"{}\n");
 }
+
+#[cfg(feature = "arbitrary-precision")]
+#[test]
+fn arbitrary_precision_preserves_numeric_lexemes_through_authoring() {
+    let source = br#"{"type":"Catalog","stac_version":"1.1.0","id":"numbers","title":"Numbers","description":"Numbers","links":[],"x-large":184467440737095516160,"x-decimal":0.123456789012345678901234567890}"#;
+    let uri = Url::parse("https://example.test/catalog.json").unwrap();
+    let document = StacDocument::from_bytes(&uri, source).unwrap();
+    let graph = CatalogGraph {
+        spec_version: SPEC_VERSION.into(),
+        documents: vec![ManagedDocument {
+            key: "catalog.json".into(),
+            document: document.data,
+            parent_key: None,
+            relation: "child".into(),
+            link_title: None,
+        }],
+        documentation: vec![],
+    };
+    let mut editor = CatalogEditor::new(&graph);
+    editor
+        .set_field("catalog.json", "description", json!("Edited"))
+        .unwrap();
+    let edited = editor.build();
+
+    let plan = WritePlanner::plan(&edited, &PlanOptions::default()).unwrap();
+    let content = plan
+        .operations
+        .iter()
+        .find_map(|operation| match operation {
+            Operation::Put { key, content } if key == "catalog.json" => Some(content),
+            _ => None,
+        })
+        .unwrap();
+    let output = std::str::from_utf8(content).unwrap();
+
+    assert!(output.contains("184467440737095516160"));
+    assert!(output.contains("0.123456789012345678901234567890"));
+    assert!(output.contains(r#""description":"Edited""#));
+}
+
+#[test]
+fn planner_rejects_disconnected_and_cyclic_graphs() {
+    let mut disconnected = root();
+    disconnected.documents.push(ManagedDocument {
+        key: "orphan/catalog.json".into(),
+        document: json!({"type":"Catalog","stac_version":"1.1.0","id":"orphan","title":"Orphan","description":"Orphan"}).as_object().unwrap().clone(),
+        parent_key: None,
+        relation: "child".into(),
+        link_title: None,
+    });
+    assert_eq!(
+        code(WritePlanner::plan(&disconnected, &PlanOptions::default())),
+        "INVALID_REQUEST"
+    );
+
+    let mut cyclic = root();
+    cyclic.documents.push(ManagedDocument {
+        key: "a/catalog.json".into(),
+        document:
+            json!({"type":"Catalog","stac_version":"1.1.0","id":"a","title":"A","description":"A"})
+                .as_object()
+                .unwrap()
+                .clone(),
+        parent_key: Some("b/catalog.json".into()),
+        relation: "child".into(),
+        link_title: None,
+    });
+    cyclic.documents.push(ManagedDocument {
+        key: "b/catalog.json".into(),
+        document:
+            json!({"type":"Catalog","stac_version":"1.1.0","id":"b","title":"B","description":"B"})
+                .as_object()
+                .unwrap()
+                .clone(),
+        parent_key: Some("a/catalog.json".into()),
+        relation: "child".into(),
+        link_title: None,
+    });
+    assert_eq!(
+        code(WritePlanner::plan(&cyclic, &PlanOptions::default())),
+        "INVALID_REQUEST"
+    );
+}
+
+#[test]
+fn planner_replaces_stale_structural_links_and_preserves_opaque_metadata() {
+    let mut graph = root();
+    graph.documents[0].document.insert(
+        "links".into(),
+        json!([
+            {"rel":"self","href":"stale.json","type":"text/plain"},
+            {"rel":"root","href":"stale-root.json"},
+            {"rel":"alternate","href":"https://example.test/catalog.json","x-vendor":true}
+        ]),
+    );
+    graph.documents[0]
+        .document
+        .insert("x-number".into(), json!(17));
+
+    let plan = WritePlanner::plan(&graph, &PlanOptions::default()).unwrap();
+    let document = plan
+        .operations
+        .iter()
+        .find_map(|operation| match operation {
+            Operation::Put { key, content } if key == "catalog.json" => {
+                Some(serde_json::from_slice::<Value>(content).unwrap())
+            }
+            _ => None,
+        })
+        .unwrap();
+    let links = document["links"].as_array().unwrap();
+
+    assert!(links.iter().any(|link| {
+        link["rel"] == "self"
+            && link["href"] == "catalog.json"
+            && link["type"] == "application/json"
+    }));
+    assert!(links
+        .iter()
+        .any(|link| link["rel"] == "root" && link["href"] == "catalog.json"));
+    assert!(!links.iter().any(|link| link["href"] == "stale.json"));
+    assert!(links.iter().any(|link| {
+        link["rel"] == "alternate"
+            && link["href"] == "https://example.test/catalog.json"
+            && link["x-vendor"] == true
+    }));
+    assert_eq!(document["x-number"], 17);
+}

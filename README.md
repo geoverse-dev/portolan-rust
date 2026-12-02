@@ -38,6 +38,10 @@ host-supplied bytes, custom synchronous transports, graph editing, and write
 planning. Native filesystem APIs are not exposed on WASM. The blocking `http`
 feature is unsupported on WASM and does not provide browser `fetch()`.
 
+The default `arbitrary-precision` feature preserves JSON number lexemes that
+do not fit Rust's standard integer and floating-point representations. Disable
+default features only when standard `serde_json` numeric behavior is enough.
+
 See [scope](docs/scope.md), [traversal](docs/traversal.md), [authoring](docs/authoring.md), [examples](docs/examples.md), [conformance](docs/conformance.md), [development](docs/development.md), and [implementation plan](docs/implementation-plan.md).
 
 Apache-2.0. Rust 1.88 or later. No CLI, Python, Rashid, or Conformance runtime dependency. Use Rashid for complete catalog validation.
