@@ -1,6 +1,6 @@
 # Kickoff plan
 
-Current shared behavioral contract: Portolan Conformance `0f7f1b1c20be80e7705b2fe1a6e32b6ef26379a9`.
+Current shared behavioral contract: Portolan Conformance `v0.5.0`.
 
 1. Completed: read, resource-resolution, and compatibility profiles.
 2. Completed: scoped metadata validation for Portolan 0.2.0 and 0.3.0.
