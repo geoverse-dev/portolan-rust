@@ -1,4 +1,5 @@
 /target/
+/wasm-consumer/target/
 *.profraw
 /conformance-*.json
 /artifacts/
