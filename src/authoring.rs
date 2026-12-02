@@ -344,7 +344,14 @@ impl WritePlanner {
         }
         validate_topology(&graph.documents)?;
         for document in docs.values_mut() {
-            links(document)?.retain(|link| {
+            let document_links = links(document)?;
+            if document_links.iter().any(|link| {
+                link.get("rel").and_then(Value::as_str).is_none()
+                    || link.get("href").and_then(Value::as_str).is_none()
+            }) {
+                return Err(err("WRITE_ERROR", "link requires string rel and href"));
+            }
+            document_links.retain(|link| {
                 link.get("rel")
                     .and_then(Value::as_str)
                     .is_none_or(|relation| !is_structural_relation(relation))

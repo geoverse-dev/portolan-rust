@@ -587,6 +587,14 @@ fn planner_rejects_invalid_relationships_links_and_owners() {
         "WRITE_ERROR"
     );
     let mut graph = root();
+    graph.documents[0]
+        .document
+        .insert("links".into(), json!([{"rel":"child","href":7}]));
+    assert_eq!(
+        code(WritePlanner::plan(&graph, &PlanOptions::default())),
+        "WRITE_ERROR"
+    );
+    let mut graph = root();
     graph.documentation.push(DocumentationEntry {
         owner_key: "missing".into(),
         key: "README.md".into(),
