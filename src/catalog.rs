@@ -186,7 +186,12 @@ fn safe_reference(uri: &Url) -> String {
     safe.to_string()
 }
 
-fn diagnostic(code: &'static str, reference: &Url, parent: &Url) -> TraversalDiagnostic {
+fn diagnostic(
+    code: &'static str,
+    reference: &Url,
+    parent: &Url,
+    operation: &'static str,
+) -> TraversalDiagnostic {
     let message = match code {
         "INVALID_JSON" => "Linked document contains invalid JSON",
         "NOT_FOUND" => "Linked document was not found",
@@ -199,7 +204,7 @@ fn diagnostic(code: &'static str, reference: &Url, parent: &Url) -> TraversalDia
         code,
         reference: safe_reference(reference),
         parent_reference: safe_reference(parent),
-        operation: "read_child",
+        operation,
         message: message.into(),
     }
 }
@@ -347,11 +352,21 @@ impl StacDocument {
                 continue;
             }
             if !options.allows(&target) {
-                diagnostics.push(diagnostic("UNSUPPORTED_PROTOCOL", &target, &self.uri));
+                diagnostics.push(diagnostic(
+                    "UNSUPPORTED_PROTOCOL",
+                    &target,
+                    &self.uri,
+                    "read_child",
+                ));
                 continue;
             }
             if depth >= options.max_depth || seen.len() >= options.max_documents {
-                diagnostics.push(diagnostic("TRAVERSAL_LIMIT", &target, &self.uri));
+                diagnostics.push(diagnostic(
+                    "TRAVERSAL_LIMIT",
+                    &target,
+                    &self.uri,
+                    "read_child",
+                ));
                 continue;
             }
             seen.insert(target.clone());
@@ -364,7 +379,7 @@ impl StacDocument {
                         "UNSUPPORTED_PROTOCOL" => "UNSUPPORTED_PROTOCOL",
                         _ => "READ_ERROR",
                     };
-                    diagnostics.push(diagnostic(code, &target, &self.uri));
+                    diagnostics.push(diagnostic(code, &target, &self.uri, "read_child"));
                     continue;
                 }
             };
@@ -383,6 +398,7 @@ impl StacDocument {
                     "UNEXPECTED_DOCUMENT_TYPE",
                     &child.uri,
                     &self.uri,
+                    "read_child",
                 )),
             }
         }
@@ -390,6 +406,129 @@ impl StacDocument {
     }
     pub fn items_recursive(&self, t: &dyn Transport) -> Result<Vec<Self>> {
         self.walk(t, true)
+    }
+    pub fn items_recursive_with(
+        &self,
+        t: &dyn Transport,
+        options: &TraversalOptions,
+    ) -> Result<TraversalReport<Self>> {
+        if options.mode == TraversalMode::Strict {
+            return Ok(TraversalReport {
+                values: self.items_recursive(t)?,
+                diagnostics: vec![],
+                complete: true,
+            });
+        }
+        let mut seen = HashSet::from([self.uri.clone()]);
+        let mut values = vec![];
+        let mut diagnostics = vec![];
+        self.walk_items_tolerant(t, options, 0, &mut seen, &mut values, &mut diagnostics)?;
+        Ok(TraversalReport {
+            values,
+            complete: diagnostics.is_empty(),
+            diagnostics,
+        })
+    }
+
+    fn walk_items_tolerant(
+        &self,
+        t: &dyn Transport,
+        options: &TraversalOptions,
+        depth: usize,
+        seen: &mut HashSet<Url>,
+        values: &mut Vec<Self>,
+        diagnostics: &mut Vec<TraversalDiagnostic>,
+    ) -> Result<()> {
+        let links = self.links()?;
+        for link in links.iter().filter(|link| link.rel == "item") {
+            let target = &link.resolved_href;
+            if seen.contains(target) {
+                continue;
+            }
+            if !options.allows(target) {
+                diagnostics.push(diagnostic(
+                    "UNSUPPORTED_PROTOCOL",
+                    target,
+                    &self.uri,
+                    "read_item",
+                ));
+                continue;
+            }
+            if seen.len() >= options.max_documents {
+                diagnostics.push(diagnostic(
+                    "TRAVERSAL_LIMIT",
+                    target,
+                    &self.uri,
+                    "read_item",
+                ));
+                continue;
+            }
+            seen.insert(target.clone());
+            match Self::open(target, t) {
+                Ok(item) if item.document_type() == Some("Feature") => {
+                    seen.insert(item.uri.clone());
+                    values.push(item);
+                }
+                Ok(document) => diagnostics.push(diagnostic(
+                    "UNEXPECTED_DOCUMENT_TYPE",
+                    &document.uri,
+                    &self.uri,
+                    "read_item",
+                )),
+                Err(error) => {
+                    let code = match error.code {
+                        "INVALID_JSON" => "INVALID_JSON",
+                        "NOT_FOUND" => "NOT_FOUND",
+                        "UNSUPPORTED_PROTOCOL" => "UNSUPPORTED_PROTOCOL",
+                        _ => "READ_ERROR",
+                    };
+                    diagnostics.push(diagnostic(code, target, &self.uri, "read_item"));
+                }
+            }
+        }
+        for link in links.iter().filter(|link| link.rel == "child") {
+            let target = &link.resolved_href;
+            if seen.contains(target) {
+                continue;
+            }
+            if !options.allows(target) {
+                diagnostics.push(diagnostic(
+                    "UNSUPPORTED_PROTOCOL",
+                    target,
+                    &self.uri,
+                    "read_child",
+                ));
+                continue;
+            }
+            if depth >= options.max_depth || seen.len() >= options.max_documents {
+                diagnostics.push(diagnostic(
+                    "TRAVERSAL_LIMIT",
+                    target,
+                    &self.uri,
+                    "read_child",
+                ));
+                continue;
+            }
+            seen.insert(target.clone());
+            let child = match Self::open(target, t) {
+                Ok(child) => child,
+                Err(error) => {
+                    let code = match error.code {
+                        "INVALID_JSON" => "INVALID_JSON",
+                        "NOT_FOUND" => "NOT_FOUND",
+                        "UNSUPPORTED_PROTOCOL" => "UNSUPPORTED_PROTOCOL",
+                        _ => "READ_ERROR",
+                    };
+                    diagnostics.push(diagnostic(code, target, &self.uri, "read_child"));
+                    continue;
+                }
+            };
+            seen.insert(child.uri.clone());
+            if child.document_type() == Some("Catalog") {
+                child.walk_items_tolerant(t, options, depth + 1, seen, values, diagnostics)?;
+            }
+        }
+        Ok(())
     }
     fn walk(&self, t: &dyn Transport, items: bool) -> Result<Vec<Self>> {
         let mut seen = HashSet::new();

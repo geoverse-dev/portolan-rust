@@ -233,6 +233,68 @@ fn tolerant_collection_traversal_handles_cycles_and_empty_catalogs() {
 }
 
 #[test]
+fn tolerant_recursive_item_traversal_keeps_items_across_failed_links() {
+    let transport = MemoryTransport::default()
+        .with(
+            "https://example.test/catalog.json",
+            json!({"type":"Catalog","id":"root","links":[
+                {"rel":"item","href":"a.json"},
+                {"rel":"item","href":"missing.json"},
+                {"rel":"child","href":"nested.json"}
+            ]}),
+        )
+        .with(
+            "https://example.test/a.json",
+            json!({"type":"Feature","id":"a","links":[]}),
+        )
+        .with(
+            "https://example.test/nested.json",
+            json!({"type":"Catalog","id":"nested","links":[
+                {"rel":"item","href":"c.json"},
+                {"rel":"child","href":"collection.json"}
+            ]}),
+        )
+        .with(
+            "https://example.test/c.json",
+            json!({"type":"Feature","id":"c","links":[]}),
+        )
+        .with(
+            "https://example.test/collection.json",
+            json!({"type":"Collection","id":"stop","links":[
+                {"rel":"item","href":"not-discovered.json"}
+            ]}),
+        );
+    let catalog = Catalog::open(
+        &Url::parse("https://example.test/catalog.json").unwrap(),
+        &transport,
+    )
+    .unwrap();
+
+    assert_eq!(code(catalog.items_recursive(&transport)), "NOT_FOUND");
+    let report = catalog
+        .items_recursive_with(&transport, &TraversalOptions::tolerant())
+        .unwrap();
+
+    assert_eq!(
+        report
+            .values
+            .iter()
+            .filter_map(StacDocument::id)
+            .collect::<Vec<_>>(),
+        ["a", "c"]
+    );
+    assert!(!report.complete);
+    assert_eq!(report.diagnostics.len(), 1);
+    assert_eq!(report.diagnostics[0].code, "NOT_FOUND");
+    assert_eq!(report.diagnostics[0].operation, "read_item");
+    assert!(!transport
+        .reads
+        .borrow()
+        .iter()
+        .any(|uri| uri.ends_with("not-discovered.json")));
+}
+
+#[test]
 fn reader_maps_invalid_documents_and_paths() {
     let directory = tempfile::tempdir().unwrap();
     let missing = directory.path().join("missing.json");

@@ -1,7 +1,8 @@
 # Catalog traversal
 
-`Catalog::collections()` preserves the strict API from `1.0.0-rc.1`. It
-returns an error when a linked child cannot be read or parsed.
+`Catalog::collections()` and `Catalog::items_recursive()` preserve the strict
+APIs from `1.0.0-rc.1`. They return an error when a required linked document
+cannot be read or parsed.
 
 Use tolerant traversal when partial discovery is useful:
 
@@ -25,6 +26,10 @@ assert!(report.complete);
 # Ok(())
 # }
 ```
+
+Use `items_recursive_with()` with the same options to retain items from
+independent catalog branches. Recursive item traversal still stops at child
+collections, as the strict API does.
 
 A root failure still returns an error. A child failure produces a diagnostic
 and marks the report incomplete. Independent branches continue. Cycles are

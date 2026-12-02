@@ -227,8 +227,12 @@ fn read(operation: &str, uri: &url::Url, transport: &dyn Transport) -> Result<Va
             "stac_version": document.data.get("stac_version"),
             "stac_extensions": document.data.get("stac_extensions").cloned().unwrap_or(json!([]))
         })),
-        "collections_tolerant" => {
-            let report = document.collections_with(transport, &TraversalOptions::tolerant())?;
+        "collections_tolerant" | "items_recursive_tolerant" => {
+            let report = if operation == "collections_tolerant" {
+                document.collections_with(transport, &TraversalOptions::tolerant())?
+            } else {
+                document.items_recursive_with(transport, &TraversalOptions::tolerant())?
+            };
             Ok(json!({
                 "profile_version": "1",
                 "entries": report.values.iter().map(|value| {
