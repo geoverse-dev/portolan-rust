@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly CONFORMANCE_REVISION="v0.6.0"
+readonly CONFORMANCE_REVISION="v0.7.0"
 readonly SOURCE="git+https://github.com/geoverse-dev/portolan-conformance.git@${CONFORMANCE_REVISION}"
 readonly ADAPTER="$(pwd)/target/debug/conformance-adapter"
 mkdir -p artifacts/conformance
