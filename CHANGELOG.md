@@ -2,9 +2,13 @@
 
 ## Unreleased
 
+## 1.0.0-rc.2 — 2026-12-03
+
 - Make arbitrary JSON number precision an explicit default feature.
 - Reject disconnected and cyclic authoring graphs.
 - Replace stale managed structural links while preserving opaque metadata.
+- Add tolerant traversal with structured diagnostics.
+- Pass all 115 Portolan Conformance v0.7.0 cases.
 
 ## 1.0.0-rc.1 — 2026-11-29
 

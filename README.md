@@ -1,6 +1,6 @@
 # Portolan Rust
 
-A native Rust SDK for reading, validating, and authoring Portolan metadata, part of the [geoverse.dev](https://geoverse.dev) SDK ecosystem. Version `1.0.0-rc.1` is the first release candidate.
+A native Rust SDK for reading, validating, and authoring Portolan metadata, part of the [geoverse.dev](https://geoverse.dev) SDK ecosystem. Version `1.0.0-rc.2` aligns the SDK with Portolan Conformance v0.7.0.
 
 ## Quick start
 
@@ -12,7 +12,7 @@ make conformance
 After publication, add the crate with:
 
 ```sh
-cargo add portolan-rust@1.0.0-rc.1
+cargo add portolan-rust@1.0.0-rc.2
 ```
 
 The package name is `portolan-rust`. Rust code imports its library as
