@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 1.0.0-rc.3 — 2026-12-26
+
+- Align all six SDK profiles with Portolan Conformance v0.8.0.
+- Require sibling `README.md` and `AGENTS.md` files for written Catalogs and Collections.
+- Generate canonical `describedby` and `agents` documentation links.
+- Preserve tolerant reading and traversal behavior.
+- Pass all 123 shared conformance cases.
+
 ## 1.0.0-rc.2 — 2026-12-03
 
 - Make arbitrary JSON number precision an explicit default feature.

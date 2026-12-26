@@ -44,11 +44,30 @@ impl Transport for MemoryTransport {
 }
 
 fn root() -> CatalogGraph {
-    CatalogBuilder::new("demo", SPEC_VERSION)
+    let graph = CatalogBuilder::new("demo", SPEC_VERSION)
         .title("Demo")
         .description("Catalog")
         .extra_fields(json!({"x-vendor": true}).as_object().unwrap().clone())
-        .build()
+        .build();
+    let mut editor = CatalogEditor::new(&graph);
+    editor
+        .set_documentation(DocumentationEntry {
+            owner_key: "catalog.json".into(),
+            key: "README.md".into(),
+            relation: "describedby".into(),
+            content: "# Demo\n".into(),
+            media_type: "text/markdown".into(),
+        })
+        .unwrap()
+        .set_documentation(DocumentationEntry {
+            owner_key: "catalog.json".into(),
+            key: "AGENTS.md".into(),
+            relation: "agents".into(),
+            content: "# Agents\n".into(),
+            media_type: "text/markdown".into(),
+        })
+        .unwrap();
+    editor.build()
 }
 
 fn code(result: Result<impl Sized>) -> &'static str {
@@ -390,7 +409,7 @@ fn editor_covers_documents_assets_and_documentation() {
         "MISSING_REQUIRED_METADATA"
     );
     assert_eq!(
-        code(editor.remove_documentation("README.md")),
+        code(editor.remove_documentation("missing.md")),
         "INVALID_REQUEST"
     );
     assert_eq!(
@@ -458,7 +477,7 @@ fn editor_removes_descendants_and_owned_documentation() {
     let mut editor = CatalogEditor::new(&graph);
     editor.remove_document("nested/catalog.json").unwrap();
     assert_eq!(editor.build().documents.len(), 1);
-    assert!(editor.build().documentation.is_empty());
+    assert_eq!(editor.build().documentation.len(), 2);
 }
 
 #[test]
@@ -509,6 +528,41 @@ fn planner_reports_preflight_errors() {
 }
 
 #[test]
+fn planner_requires_publication_documentation() {
+    let mut graph = root();
+    graph.documentation.clear();
+    assert_eq!(
+        code(WritePlanner::plan(&graph, &PlanOptions::default())),
+        "MISSING_REQUIRED_METADATA"
+    );
+
+    let mut graph = root();
+    graph.documentation.retain(|entry| entry.key != "AGENTS.md");
+    assert_eq!(
+        code(WritePlanner::plan(&graph, &PlanOptions::default())),
+        "MISSING_REQUIRED_METADATA"
+    );
+
+    for mutate in ["relation", "media_type", "title"] {
+        let mut graph = root();
+        let readme = graph
+            .documentation
+            .iter_mut()
+            .find(|entry| entry.key == "README.md")
+            .unwrap();
+        match mutate {
+            "relation" => readme.relation = "license".into(),
+            "media_type" => readme.media_type = "text/plain".into(),
+            _ => readme.content = "No Markdown heading.\n".into(),
+        }
+        assert_eq!(
+            code(WritePlanner::plan(&graph, &PlanOptions::default())),
+            "MISSING_REQUIRED_METADATA"
+        );
+    }
+}
+
+#[test]
 fn planner_generates_nested_links_docs_prefix_and_deletes() {
     let mut graph = root();
     graph.documents.push(ManagedDocument {
@@ -526,10 +580,17 @@ fn planner_generates_nested_links_docs_prefix_and_deletes() {
         link_title: None,
     });
     graph.documentation.push(DocumentationEntry {
-        owner_key: "catalog.json".into(),
-        key: "README.md".into(),
+        owner_key: "roads/collection.json".into(),
+        key: "roads/README.md".into(),
         relation: "describedby".into(),
-        content: "# Demo\n".into(),
+        content: "# Roads\n".into(),
+        media_type: "text/markdown".into(),
+    });
+    graph.documentation.push(DocumentationEntry {
+        owner_key: "roads/collection.json".into(),
+        key: "roads/AGENTS.md".into(),
+        relation: "agents".into(),
+        content: "# Agents\n".into(),
         media_type: "text/markdown".into(),
     });
     let plan = WritePlanner::plan(
@@ -540,7 +601,7 @@ fn planner_generates_nested_links_docs_prefix_and_deletes() {
         },
     )
     .unwrap();
-    assert_eq!(plan.operations.len(), 5);
+    assert_eq!(plan.operations.len(), 8);
     assert_eq!(
         plan.operations[0],
         Operation::Delete {
@@ -561,7 +622,11 @@ fn planner_generates_nested_links_docs_prefix_and_deletes() {
             _ => None,
         })
         .unwrap();
-    assert_eq!(root["links"][0]["rel"], "child");
+    assert!(root["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|link| link["rel"] == "child"));
 }
 
 #[test]
@@ -597,7 +662,7 @@ fn planner_rejects_invalid_relationships_links_and_owners() {
     let mut graph = root();
     graph.documentation.push(DocumentationEntry {
         owner_key: "missing".into(),
-        key: "README.md".into(),
+        key: "missing/README.md".into(),
         relation: "describedby".into(),
         content: String::new(),
         media_type: "text/markdown".into(),
@@ -671,7 +736,22 @@ fn arbitrary_precision_preserves_numeric_lexemes_through_authoring() {
             relation: "child".into(),
             link_title: None,
         }],
-        documentation: vec![],
+        documentation: vec![
+            DocumentationEntry {
+                owner_key: "catalog.json".into(),
+                key: "README.md".into(),
+                relation: "describedby".into(),
+                content: "# Numbers\n".into(),
+                media_type: "text/markdown".into(),
+            },
+            DocumentationEntry {
+                owner_key: "catalog.json".into(),
+                key: "AGENTS.md".into(),
+                relation: "agents".into(),
+                content: "# Agents\n".into(),
+                media_type: "text/markdown".into(),
+            },
+        ],
     };
     let mut editor = CatalogEditor::new(&graph);
     editor
@@ -747,6 +827,8 @@ fn planner_replaces_stale_structural_links_and_preserves_opaque_metadata() {
         json!([
             {"rel":"self","href":"stale.json","type":"text/plain"},
             {"rel":"root","href":"stale-root.json"},
+            {"rel":"describedby","href":"README.md","type":"text/plain"},
+            {"rel":"describedby","href":"README.md"},
             {"rel":"alternate","href":"https://example.test/catalog.json","x-vendor":true}
         ]),
     );
@@ -771,6 +853,18 @@ fn planner_replaces_stale_structural_links_and_preserves_opaque_metadata() {
         link["rel"] == "self"
             && link["href"] == "catalog.json"
             && link["type"] == "application/json"
+    }));
+    assert_eq!(
+        links
+            .iter()
+            .filter(|link| link["rel"] == "describedby" && link["href"] == "README.md")
+            .count(),
+        1
+    );
+    assert!(links.iter().any(|link| {
+        link["rel"] == "describedby"
+            && link["href"] == "README.md"
+            && link["type"] == "text/markdown"
     }));
     assert!(links
         .iter()

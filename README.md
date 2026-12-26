@@ -1,6 +1,6 @@
 # Portolan Rust
 
-A native Rust SDK for reading, validating, and authoring Portolan metadata, part of the [geoverse.dev](https://geoverse.dev) SDK ecosystem. Version `1.0.0-rc.2` aligns the SDK with Portolan Conformance v0.7.0.
+A native Rust SDK for reading, validating, and authoring Portolan metadata, part of the [geoverse.dev](https://geoverse.dev) SDK ecosystem. Version `1.0.0-rc.3` aligns the SDK with Portolan Conformance v0.8.0.
 
 ## Quick start
 
@@ -12,21 +12,30 @@ make conformance
 After publication, add the crate with:
 
 ```sh
-cargo add portolan-rust@1.0.0-rc.2
+cargo add portolan-rust@1.0.0-rc.3
 ```
 
 The package name is `portolan-rust`. Rust code imports its library as
 `portolan`.
 
 ```rust
-use portolan::{CatalogBuilder, WritePlanner, PlanOptions, SPEC_VERSION};
-let graph = CatalogBuilder::new("demo", SPEC_VERSION)
+use portolan::{CatalogBuilder, CatalogEditor, DocumentationEntry, WritePlanner, PlanOptions, SPEC_VERSION};
+let base = CatalogBuilder::new("demo", SPEC_VERSION)
     .title("Demo").description("Example catalog").build();
+let mut editor = CatalogEditor::new(&base);
+editor.set_documentation(DocumentationEntry { owner_key: "catalog.json".into(), key: "README.md".into(), relation: "describedby".into(), content: "# Demo\n".into(), media_type: "text/markdown".into() })?;
+editor.set_documentation(DocumentationEntry { owner_key: "catalog.json".into(), key: "AGENTS.md".into(), relation: "agents".into(), content: "# Agents\n".into(), media_type: "text/markdown".into() })?;
+let graph = editor.build();
 let plan = WritePlanner::plan(&graph, &PlanOptions::default())?;
 # Ok::<(), portolan::Error>(())
 ```
 
 The caller owns persistence. Plans contain relative keys and UTF-8 bytes, not storage credentials. Read local metadata with `Catalog::open_path`; enable `http` for the optional blocking HTTP transport. No geospatial asset downloads or conversion.
+
+Every written Catalog and Collection must own sibling `README.md` and
+`AGENTS.md` entries. The planner emits canonical `describedby` and `agents`
+links with the `text/markdown` media type. `README.md` must contain a Markdown
+heading. Rashid remains responsible for normative catalog validation.
 
 `Catalog::collections()` keeps its strict behavior. Use
 `collections_with()` and `TraversalOptions::tolerant()` when independent

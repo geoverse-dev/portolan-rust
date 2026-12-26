@@ -1,4 +1,4 @@
-use portolan::{CatalogBuilder, PlanOptions, StacDocument, WritePlanner, SPEC_VERSION};
+use portolan::{CatalogBuilder, CatalogEditor, DocumentationEntry, PlanOptions, StacDocument, WritePlanner, SPEC_VERSION};
 use url::Url;
 
 pub fn parse_and_plan() -> portolan::Result<(String, usize)> {
@@ -8,10 +8,14 @@ pub fn parse_and_plan() -> portolan::Result<(String, usize)> {
         &uri,
         br#"{"type":"Catalog","id":"wasm","links":[]}"#,
     )?;
-    let graph = CatalogBuilder::new("wasm", SPEC_VERSION)
+    let base = CatalogBuilder::new("wasm", SPEC_VERSION)
         .title("WASM")
         .description("Portable metadata core")
         .build();
+    let mut editor = CatalogEditor::new(&base);
+    editor.set_documentation(DocumentationEntry { owner_key: "catalog.json".into(), key: "README.md".into(), relation: "describedby".into(), content: "# WASM\n".into(), media_type: "text/markdown".into() })?;
+    editor.set_documentation(DocumentationEntry { owner_key: "catalog.json".into(), key: "AGENTS.md".into(), relation: "agents".into(), content: "# Agents\n".into(), media_type: "text/markdown".into() })?;
+    let graph = editor.build();
     let plan = WritePlanner::plan(&graph, &PlanOptions::default())?;
     Ok((document.id().unwrap_or_default().into(), plan.operations.len()))
 }

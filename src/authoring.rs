@@ -292,6 +292,61 @@ fn title(d: &ManagedDocument) -> Option<&str> {
         })
         .filter(|s| !s.is_empty())
 }
+fn has_markdown_title(content: &str) -> bool {
+    content.lines().any(|line| {
+        let hashes = line
+            .chars()
+            .take_while(|character| *character == '#')
+            .count();
+        (1..=6).contains(&hashes)
+            && line
+                .get(hashes..)
+                .is_some_and(|rest| rest.starts_with(' ') && !rest.trim().is_empty())
+    })
+}
+fn require_publication_documentation(graph: &CatalogGraph) -> Result<()> {
+    for owner in &graph.documents {
+        let document_type = owner.document.get("type").and_then(Value::as_str);
+        if !matches!(document_type, Some("Catalog" | "Collection")) {
+            continue;
+        }
+        let directory = owner
+            .key
+            .rsplit_once('/')
+            .map_or("", |(directory, _)| directory);
+        let key = |name: &str| {
+            if directory.is_empty() {
+                name.to_string()
+            } else {
+                format!("{directory}/{name}")
+            }
+        };
+        let readme_key = key("README.md");
+        let agents_key = key("AGENTS.md");
+        let readme = graph
+            .documentation
+            .iter()
+            .find(|entry| entry.owner_key == owner.key && entry.key == readme_key)
+            .ok_or_else(|| err("MISSING_REQUIRED_METADATA", "README.md is required"))?;
+        let agents = graph
+            .documentation
+            .iter()
+            .find(|entry| entry.owner_key == owner.key && entry.key == agents_key)
+            .ok_or_else(|| err("MISSING_REQUIRED_METADATA", "AGENTS.md is required"))?;
+        if readme.relation != "describedby"
+            || agents.relation != "agents"
+            || readme.media_type != "text/markdown"
+            || agents.media_type != "text/markdown"
+            || !has_markdown_title(&readme.content)
+        {
+            return Err(err(
+                "MISSING_REQUIRED_METADATA",
+                "invalid publication documentation",
+            ));
+        }
+    }
+    Ok(())
+}
 pub fn serialize_document(d: &JsonObject) -> Result<Vec<u8>> {
     let mut bytes = serde_json::to_vec(d).map_err(|e| Error::new("WRITE_ERROR", e.to_string()))?;
     bytes.push(b'\n');
@@ -435,16 +490,17 @@ impl WritePlanner {
                 ));
             }
         }
+        require_publication_documentation(graph)?;
         for d in &graph.documentation {
             let owner = docs
                 .get_mut(&d.owner_key)
                 .ok_or_else(|| err("MISSING_REQUIRED_METADATA", "unknown documentation owner"))?;
-            links(owner)?.push(link(
-                &d.relation,
-                &relative(&d.owner_key, &d.key),
-                &d.media_type,
-                None,
-            ));
+            let href = relative(&d.owner_key, &d.key);
+            links(owner)?.retain(|value| {
+                value.get("rel").and_then(Value::as_str) != Some(&d.relation)
+                    || value.get("href").and_then(Value::as_str) != Some(&href)
+            });
+            links(owner)?.push(link(&d.relation, &href, &d.media_type, None));
         }
         let prefix = |k: &str| {
             if options.key_prefix.is_empty() {

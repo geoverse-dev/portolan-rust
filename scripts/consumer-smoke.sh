@@ -19,15 +19,19 @@ portolan-rust = { path = "$PACKAGE_DIR" }
 EOF
 mkdir -p "$CONSUMER_DIR/src"
 cat > "$CONSUMER_DIR/src/main.rs" <<'EOF'
-use portolan::{CatalogBuilder, PlanOptions, WritePlanner, SPEC_VERSION};
+use portolan::{CatalogBuilder, CatalogEditor, DocumentationEntry, PlanOptions, WritePlanner, SPEC_VERSION};
 
 fn main() {
-    let graph = CatalogBuilder::new("consumer", SPEC_VERSION)
+    let base = CatalogBuilder::new("consumer", SPEC_VERSION)
         .title("Consumer")
         .description("Package smoke test")
         .build();
+    let mut editor = CatalogEditor::new(&base);
+    editor.set_documentation(DocumentationEntry { owner_key: "catalog.json".into(), key: "README.md".into(), relation: "describedby".into(), content: "# Consumer\n".into(), media_type: "text/markdown".into() }).unwrap();
+    editor.set_documentation(DocumentationEntry { owner_key: "catalog.json".into(), key: "AGENTS.md".into(), relation: "agents".into(), content: "# Agents\n".into(), media_type: "text/markdown".into() }).unwrap();
+    let graph = editor.build();
     let plan = WritePlanner::plan(&graph, &PlanOptions::default()).unwrap();
-    assert_eq!(plan.operations[0].key(), "catalog.json");
+    assert!(plan.operations.iter().any(|operation| operation.key() == "catalog.json"));
 }
 EOF
 cargo run --manifest-path "$CONSUMER_DIR/Cargo.toml" --quiet

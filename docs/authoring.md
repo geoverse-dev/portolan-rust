@@ -9,6 +9,13 @@ caller metadata. It adds the schema declaration, sorts output keys, and
 deduplicates links. The default `arbitrary-precision` feature also preserves
 large integer and high-precision decimal lexemes through planning.
 
+Every Catalog and Collection must own sibling `README.md` and `AGENTS.md`
+documentation entries. Their relations must be `describedby` and `agents`,
+and their media type must be `text/markdown`. `README.md` must be nonempty and
+contain a Markdown heading. The planner replaces matching stale documentation
+links with these canonical links. These checks implement Write Profile v1.3;
+they do not replace Rashid's normative validation.
+
 Explicit `prior_managed_keys` are destination-relative keys; `key_prefix`
 applies to new outputs. No destination scanning. `DELETE` only applies to
 explicitly supplied keys. Never include asset keys in prior managed metadata.

@@ -355,7 +355,7 @@ fn run(value: Value) -> Result<Value> {
             .get("profile_version")
             .and_then(Value::as_str)
             .unwrap_or("1.1");
-        if !matches!(profile_version, "1.1" | "1.2") {
+        if !matches!(profile_version, "1.1" | "1.2" | "1.3") {
             return Err(invalid("unsupported write profile version"));
         }
         return plan(

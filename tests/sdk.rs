@@ -1,17 +1,36 @@
 use portolan::*;
 use serde_json::json;
 fn graph() -> CatalogGraph {
-    CatalogBuilder::new("demo", SPEC_VERSION)
+    let graph = CatalogBuilder::new("demo", SPEC_VERSION)
         .title("Demo")
         .description("Example")
-        .build()
+        .build();
+    let mut editor = CatalogEditor::new(&graph);
+    editor
+        .set_documentation(DocumentationEntry {
+            owner_key: "catalog.json".into(),
+            key: "README.md".into(),
+            relation: "describedby".into(),
+            content: "# Demo\n".into(),
+            media_type: "text/markdown".into(),
+        })
+        .unwrap()
+        .set_documentation(DocumentationEntry {
+            owner_key: "catalog.json".into(),
+            key: "AGENTS.md".into(),
+            relation: "agents".into(),
+            content: "# Agents\n".into(),
+            media_type: "text/markdown".into(),
+        })
+        .unwrap();
+    editor.build()
 }
 #[test]
 fn deterministic() {
     let g = graph();
     let a = WritePlanner::plan(&g, &PlanOptions::default()).unwrap();
     assert_eq!(a, WritePlanner::plan(&g, &PlanOptions::default()).unwrap());
-    assert_eq!(a.operations.len(), 1);
+    assert_eq!(a.operations.len(), 3);
 }
 #[test]
 fn copy_on_write() {
